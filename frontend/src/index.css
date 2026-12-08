@@ -832,6 +832,39 @@ select {
 }
 
 /* Doctor Panel */
+.doctor-profile-card {
+  margin-bottom: 28px;
+}
+
+.doctor-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.doctor-profile-header .section-heading {
+  margin-bottom: 10px;
+}
+
+.availability-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.assigned-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.btn-next-status {
+  padding: 8px 14px;
+  font-size: 13px;
+}
+
 .doctor-panel-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

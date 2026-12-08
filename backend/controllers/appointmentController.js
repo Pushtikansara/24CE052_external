@@ -4,6 +4,7 @@ const Doctor = require('../models/Doctor');
 const User = require('../models/User');
 const AppError = require('../utils/AppError');
 const generateAppointmentNumber = require('../utils/generateAppointmentNumber');
+const appointmentEvents = require('../events/appointmentEvents');
 
 async function getDoctorForUser(userId) {
   const user = await User.findById(userId);
@@ -74,6 +75,17 @@ exports.createAppointment = async (req, res, next) => {
       { path: 'doctorId', select: 'name specialization consultationFee isAvailable available availableSlots' },
       { path: 'patientId', select: 'name email role' }
     ]);
+
+    try {
+      appointmentEvents.emit('appointment-booked', {
+        appointmentNo: appointment.appointmentNo,
+        appointmentId: appointment._id,
+        patientEmail: appointment.patientId?.email,
+        doctorName: appointment.doctorId?.name
+      });
+    } catch (eventError) {
+      console.error(`[REMINDER] event error: ${eventError.message}`);
+    }
 
     res.status(201).json({
       message: 'Appointment booked successfully',
@@ -148,7 +160,8 @@ exports.updateStatus = async (req, res, next) => {
     if (!appointment) throw new AppError('Appointment not found', 404);
 
     const doctor = await getDoctorForUser(req.user.id);
-    if (!doctor || appointment.doctorId._id.toString() !== doctor._id.toString()) {
+    const appointmentDoctorId = appointment.doctorId?._id || appointment.doctorId;
+    if (!doctor || !appointmentDoctorId || appointmentDoctorId.toString() !== doctor._id.toString()) {
       throw new AppError('You can only update appointments assigned to you', 403);
     }
 

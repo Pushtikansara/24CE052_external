@@ -424,53 +424,42 @@ The existing database was inspected before changes. It contains at least three d
 
 ### 1. In-Memory Caching
 
-The application uses node-cache to cache the doctor list API response.
+`node-cache` caches `GET /api/v1/doctors` under the key `doctors:all` for 60 seconds.
 
-- Cache key: `doctors:all`
-- Cache TTL: 60 seconds
-- MISS: Data is fetched from MongoDB.
-- HIT: Data is returned from the cache.
-- Cache invalidation: Cache is deleted when doctor availability is updated.
+- MISS: MongoDB is queried and the response header is `X-Cache: MISS`.
+- HIT: the response is returned from memory and the header is `X-Cache: HIT`.
+- Availability PATCH success calls `clearDoctorsCache()`, causing the next GET to be a MISS.
+- A cache entry contains the complete doctor objects in a clone-safe NodeCache store.
 
-The response includes the `X-Cache` header.
+To invalidate for testing, update a doctor with `PATCH /api/v1/doctors/:id`; then make the next doctor GET request.
 
 ### 2. Response Time Measurement
 
-Record the actual response times from Postman.
+Use one cache-warming request or clear the cache by a doctor PATCH before each MISS test. The first cache-enabled request is MISS; subsequent immediate requests are HIT.
 
 | Request | Test 1 | Test 2 | Test 3 | Average |
-|---|---|---|---|---|
-| MISS | [ms] | [ms] | [ms] | [ms] |
-| HIT | [ms] | [ms] | [ms] | [ms] |
+|---|---:|---:|---:|---:|
+| MISS (MongoDB) | Measure in Thunder Client | Measure in Thunder Client | Measure in Thunder Client | Fill after testing |
+| HIT (NodeCache) | Measure in Thunder Client | Measure in Thunder Client | Measure in Thunder Client | Fill after testing |
 
-**Analysis:** Cached HIT requests are expected to respond faster because they retrieve doctor data from memory instead of querying MongoDB for every request.
+Record Thunder Client's total millisecond timing from the Timing panel and replace the placeholders above. Cache HIT is expected to be lower because it avoids a MongoDB query.
 
 ### 3. Event-Driven Background Processing
 
-MediSlot uses Node.js EventEmitter for asynchronous appointment reminders.
+A successful booking emits `appointment-booked` through the existing shared EventEmitter instance in `events/appointmentEvents.js`.
 
-Workflow:
-
-1. Patient books an appointment.
-2. Appointment is saved in MongoDB.
-3. The backend emits an `appointment-booked` event.
-4. The reminder listener receives the event.
-5. A simulated SMS reminder runs asynchronously for 2 seconds.
-6. The API responds without waiting for the reminder to finish.
-
-The console logs show reminder start and completion timestamps.
+- `listeners/reminderListener.js` registers exactly once.
+- The listener logs `[REMINDER] start <timestamp>` immediately.
+- A 2-second timer simulates SMS processing.
+- The listener logs `[REMINDER] done <timestamp>` after 2 seconds.
+- Listener errors are caught and logged, not thrown to Express.
+- The HTTP `201` response is sent immediately after the event is emitted; it does not await the timer.
 
 ---
 
 ## Scaling Analysis
 
-If MediSlot runs three backend instances behind a load balancer, the following problems may occur:
-
-1. **node-cache:** Each instance has its own memory cache, which can become inconsistent. Redis can replace the local cache to share cached data across instances.
-2. **EventEmitter:** Events are limited to the instance that emits them. A distributed message broker such as RabbitMQ or Redis Pub/Sub can be used for communication between instances.
-3. **Appointment Slot Conflicts:** Two instances may simultaneously check the same slot and both accept bookings. MongoDB atomic operations or a suitable unique database constraint should enforce booking uniqueness.
-
-Using shared services and stateless backend instances improves scalability and consistency.
+Three backend instances would each own a separate `node-cache`, so availability updates or cache expiration on one instance can leave stale cache entries on the others; a shared Redis cache would provide consistent data and centralized invalidation. A local Node.js `EventEmitter` cannot deliver booking events to listeners in another process or instance, so Redis Pub/Sub or RabbitMQ should distribute reminder jobs and support durable retries. Simultaneous booking requests can otherwise pass the application-level check, but MongoDB's unique/partial slot index and atomic reservation operations prevent duplicate database records. Stateless instances, shared Redis and message queues, and database-level constraints provide a consistent horizontally scalable design.
 
 ---
 
