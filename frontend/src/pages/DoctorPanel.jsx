@@ -221,14 +221,14 @@ export default function DoctorPanel() {
 
           <form onSubmit={handleManualStatusSubmit} className="clinical-form compact-form">
             <div className="form-group">
-              <label htmlFor="manual-appt-id">Appointment ID</label>
+              <label htmlFor="manual-appt-id">Appointment ID or Number</label>
               <input
                 id="manual-appt-id"
                 type="text"
                 required
                 value={manualApptId}
                 onChange={(e) => setManualApptId(e.target.value)}
-                placeholder="Paste appointment ID"
+                placeholder="Paste appointment ID or number (e.g. MS-...)"
               />
             </div>
 

@@ -137,7 +137,14 @@ exports.updateStatus = async (req, res, next) => {
       throw new AppError('Status must be Checked-in, In-consultation or Completed', 400);
     }
 
-    const appointment = await Appointment.findById(req.params.id).populate('doctorId');
+    const identifier = String(req.params.id || '').trim();
+    const query = mongoose.Types.ObjectId.isValid(identifier)
+      ? Appointment.findById(identifier)
+      : Appointment.findOne({
+          $or: [{ appointmentNumber: identifier }, { appointmentNo: identifier }]
+        });
+
+    const appointment = await query.populate('doctorId');
     if (!appointment) throw new AppError('Appointment not found', 404);
 
     const doctor = await getDoctorForUser(req.user.id);

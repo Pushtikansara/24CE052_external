@@ -41,18 +41,22 @@ export default function NavBar() {
 
             <nav id="primary-navigation" className={`site-nav ${menuOpen ? 'is-open' : ''}`} aria-label="Primary">
               <ul className="nav-list">
-                <li>
-                  <NavLink to="/book" className="nav-link" onClick={closeMenu}>
-                    <CalendarPlus size={16} aria-hidden="true" />
-                    <span>Book Appointment</span>
-                  </NavLink>
-                </li>
-                <li>
-                  <NavLink to="/my-appointments" className="nav-link" onClick={closeMenu}>
-                    <ClipboardList size={16} aria-hidden="true" />
-                    <span>My Appointments</span>
-                  </NavLink>
-                </li>
+                {role !== 'doctor' && (
+                  <>
+                    <li>
+                      <NavLink to="/book" className="nav-link" onClick={closeMenu}>
+                        <CalendarPlus size={16} aria-hidden="true" />
+                        <span>Book Appointment</span>
+                      </NavLink>
+                    </li>
+                    <li>
+                      <NavLink to="/my-appointments" className="nav-link" onClick={closeMenu}>
+                        <ClipboardList size={16} aria-hidden="true" />
+                        <span>My Appointments</span>
+                      </NavLink>
+                    </li>
+                  </>
+                )}
                 {role === 'doctor' && (
                   <li>
                     <NavLink to="/doctor" className="nav-link" onClick={closeMenu}>

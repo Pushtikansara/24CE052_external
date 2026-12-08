@@ -26,7 +26,6 @@ const appointmentSchema = new mongoose.Schema(
     appointmentNumber: {
       type: String,
       unique: true,
-      sparse: true,
       trim: true,
       index: true,
       maxlength: [40, 'Appointment number cannot exceed 40 characters']
@@ -82,6 +81,16 @@ const appointmentSchema = new mongoose.Schema(
 );
 
 appointmentSchema.index({ doctorId: 1, date: 1, timeSlot: 1 });
+appointmentSchema.index(
+  { doctorId: 1, date: 1, timeSlot: 1 },
+  {
+    name: 'active_appointment_slot_unique',
+    unique: true,
+    partialFilterExpression: {
+      status: { $in: ['Booked', 'Checked-in', 'In-consultation', 'Completed'] }
+    }
+  }
+);
 appointmentSchema.index({ patientId: 1, date: -1 });
 
 appointmentSchema.pre('validate', function synchronizeAppointmentNumbers(next) {

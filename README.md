@@ -399,6 +399,27 @@ The API is **Level 2**: resources have distinct URLs and operations use appropri
 
 ---
 
+## Task 4: Mongoose Database Models and Validation
+
+The backend uses the existing `users`, `doctors`, and `appointments` collections. It does not recreate or delete collections and it does not duplicate Mongoose models.
+
+- `User`: required name, email, password, and role; lowercase/trimmed unique email; password minimum length; optional phone number matching `^\+?[0-9]{10,15}$`.
+- `Doctor`: required name, specialization, and fee; consultation fee range `0–1000000`; availability fields; timestamps.
+- `Appointment`: required `appointmentNo`/`appointmentNumber`, patient reference, doctor reference, UTC-midnight date, time slot, visit type, fee, and status; timestamps.
+
+Required compound indexes:
+
+```text
+{ doctorId: 1, date: 1, timeSlot: 1 }
+{ patientId: 1, date: -1 }
+```
+
+The first index is also partial and unique for active appointments, so cancelled appointments do not reserve a slot. Video appointments use 80% of the doctor's `consultationFee`. Existing records are preserved; `npm run ensure-task4` only initializes indexes and backfills the Task 4 `appointmentNo` field for existing appointments that lack it.
+
+The existing database was inspected before changes. It contains at least three doctors and includes an unavailable doctor. No doctor records are created automatically by the Task 4 utility.
+
+---
+
 ## Task 5: Caching and Performance Analysis
 
 ### 1. In-Memory Caching
