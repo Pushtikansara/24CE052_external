@@ -1,0 +1,422 @@
+# MediSlot – Clinic Appointment Booking System
+
+MediSlot is a full-stack web application designed to simplify clinic appointment booking and management. Patients can register, log in, view available doctors, book appointments, and track their appointment status. Doctors can manage their availability and update patient visit statuses.
+
+The application is built using React (Vite), Node.js, Express.js, and MongoDB with Mongoose.
+
+---
+
+## Tech Stack
+
+### Frontend
+- React.js (Vite)
+- React Router DOM
+- Context API for global authentication state
+- JavaScript
+- CSS
+
+### Backend
+- Node.js
+- Express.js
+- MongoDB
+- Mongoose
+- JSON Web Token (JWT)
+- bcrypt
+- node-cache
+- Node.js EventEmitter
+
+---
+
+## Project Structure
+
+```text
+MediSlot/
+│
+├── frontend/
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── AppointmentCard.jsx
+│   │   │   ├── NavBar.jsx
+│   │   │   └── ProtectedRoute.jsx
+│   │   ├── pages/
+│   │   │   ├── LoginPage.jsx
+│   │   │   ├── BookAppointmentPage.jsx
+│   │   │   ├── MyAppointmentsPage.jsx
+│   │   │   └── DoctorPanel.jsx
+│   │   ├── context/
+│   │   │   └── AuthContext.jsx
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   └── .env
+│
+├── backend/
+│   ├── config/db.js
+│   ├── models/
+│   │   ├── User.js
+│   │   ├── Doctor.js
+│   │   └── Appointment.js
+│   ├── routes/
+│   │   ├── authRoutes.js
+│   │   ├── doctorRoutes.js
+│   │   └── appointmentRoutes.js
+│   ├── controllers/
+│   ├── middleware/
+│   │   ├── authGuard.js
+│   │   ├── authorize.js
+│   │   ├── requestLogger.js
+│   │   └── validateAppointment.js
+│   ├── events/appointmentEvents.js
+│   ├── listeners/reminderListener.js
+│   ├── .env
+│   ├── .env.example
+│   └── server.js
+│
+├── README.md
+└── [RollNo]_SetB_Report.pdf
+```
+
+---
+
+## Features
+
+### 1. Authentication and Authorization
+- Patient registration and login.
+- Password hashing using bcrypt.
+- JWT-based authentication.
+- Role-based access for patients and doctors.
+- Protected frontend and backend routes.
+
+### 2. Appointment Management
+- View available doctors and consultation fees.
+- Book appointments with doctors.
+- Choose date, time slot, and visit type.
+- View personal appointment history.
+- Cancel booked appointments.
+- Doctors can update appointment statuses.
+
+### 3. Appointment Fee Calculation
+
+The consultation fee is calculated according to the selected visit type.
+
+| Visit Type | Fee |
+|---|---|
+| In-person | 100% of consultation fee |
+| Video | 80% of consultation fee |
+
+Example: If the doctor's consultation fee is ₹500, the video consultation fee is ₹400.
+
+### 4. Appointment Status
+
+Appointments follow the following status sequence:
+
+1. Booked
+2. Checked-in
+3. In-consultation
+4. Completed
+5. Cancelled
+
+### 5. Performance Optimization
+- Lazy loading of DoctorPanel using React.lazy and Suspense.
+- In-memory caching using node-cache.
+- Cache expiration after 60 seconds.
+- Cache invalidation when doctor availability changes.
+- Asynchronous appointment reminders using Node.js EventEmitter.
+
+---
+
+## Installation and Setup
+
+### Prerequisites
+
+Install the following before running the project:
+
+- Node.js
+- npm
+- MongoDB Community Server or MongoDB Atlas
+- Git
+
+### Step 1: Clone the Repository
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd MediSlot
+```
+
+### Step 2: Setup Backend
+
+```bash
+cd backend
+npm install
+```
+
+Create a `.env` file inside the backend folder:
+
+```env
+PORT=5000
+MONGO_URI=your_mongodb_connection_string
+JWT_SECRET=your_secret_key
+```
+
+Start the backend:
+
+```bash
+node server.js
+```
+
+Or:
+
+```bash
+npm start
+```
+
+Backend URL:
+
+```text
+http://localhost:5000
+```
+
+### Step 3: Setup Frontend
+
+Open another terminal:
+
+```bash
+cd frontend
+npm install
+```
+
+Create a `.env` file inside the frontend folder:
+
+```env
+VITE_API_URL=http://localhost:5000/api/v1
+```
+
+Start the frontend:
+
+```bash
+npm run dev
+```
+
+Frontend URL:
+
+```text
+http://localhost:5173
+```
+
+---
+
+## MongoDB Setup
+
+1. Install MongoDB or create a MongoDB Atlas cluster.
+2. Create a database named `MediSlot`.
+3. Configure the MongoDB connection string in the backend `.env` file.
+4. Create the following collections using Mongoose:
+
+| Collection | Description |
+|---|---|
+| User | Stores patient, doctor, and admin details |
+| Doctor | Stores doctor information and availability |
+| Appointment | Stores appointment and visit details |
+
+5. Seed at least three doctors, including one unavailable doctor.
+6. Create a doctor account with the doctor role directly in MongoDB.
+
+---
+
+## API Endpoints
+
+Base URL:
+
+```text
+/api/v1
+```
+
+### Authentication APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /auth/register | Register a patient |
+| POST | /auth/login | Login and generate JWT |
+
+### Doctor APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | /doctors | Get all doctors |
+| PATCH | /doctors/:id | Update doctor availability |
+
+### Appointment APIs
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /appointments | Book an appointment |
+| GET | /appointments/my | Get patient's appointments |
+| PATCH | /appointments/:id/cancel | Cancel an appointment |
+| PATCH | /appointments/:id/status | Update appointment status |
+
+Total REST API endpoints: **8**
+
+---
+
+## Middleware
+
+The backend uses custom middleware for security, validation, and request processing.
+
+| Middleware | Purpose |
+|---|---|
+| requestLogger | Logs HTTP method, path, status code, and response time |
+| authGuard | Verifies JWT authentication |
+| authorize | Checks user roles |
+| validateAppointment | Validates appointment booking data |
+
+Additional error handling:
+- 400 – Bad Request
+- 401 – Unauthorized
+- 403 – Forbidden
+- 404 – Not Found
+- 409 – Conflict
+- 500 – Internal Server Error
+
+---
+
+## Task 2: Lazy Loading and Performance Analysis
+
+DoctorPanel is loaded using React.lazy and Suspense.
+
+This reduces the initial JavaScript bundle size by loading the doctor panel only when its route is accessed.
+
+### Bundle Size Comparison
+
+| Build | Main JS Bundle Size |
+|---|---|
+| Before Lazy Loading | [Enter measured size] |
+| After Lazy Loading | [Enter measured size] |
+
+**Observation:** Lazy loading reduces the initial JavaScript bundle size by separating the DoctorPanel code into an independent chunk.
+
+---
+
+## Task 3: Richardson Maturity Model
+
+The MediSlot REST API follows **Level 2 of the Richardson Maturity Model**.
+
+- Resources are identified using separate REST endpoints.
+- HTTP methods such as GET, POST, and PATCH represent different operations.
+- Appropriate HTTP status codes are returned for successful and unsuccessful requests.
+
+Hypermedia controls (HATEOAS) are not implemented, so the API does not reach Level 3.
+
+---
+
+## Task 5: Caching and Performance Analysis
+
+### 1. In-Memory Caching
+
+The application uses node-cache to cache the doctor list API response.
+
+- Cache key: `doctors:all`
+- Cache TTL: 60 seconds
+- MISS: Data is fetched from MongoDB.
+- HIT: Data is returned from the cache.
+- Cache invalidation: Cache is deleted when doctor availability is updated.
+
+The response includes the `X-Cache` header.
+
+### 2. Response Time Measurement
+
+Record the actual response times from Postman.
+
+| Request | Test 1 | Test 2 | Test 3 | Average |
+|---|---|---|---|---|
+| MISS | [ms] | [ms] | [ms] | [ms] |
+| HIT | [ms] | [ms] | [ms] | [ms] |
+
+**Analysis:** Cached HIT requests are expected to respond faster because they retrieve doctor data from memory instead of querying MongoDB for every request.
+
+### 3. Event-Driven Background Processing
+
+MediSlot uses Node.js EventEmitter for asynchronous appointment reminders.
+
+Workflow:
+
+1. Patient books an appointment.
+2. Appointment is saved in MongoDB.
+3. The backend emits an `appointment-booked` event.
+4. The reminder listener receives the event.
+5. A simulated SMS reminder runs asynchronously for 2 seconds.
+6. The API responds without waiting for the reminder to finish.
+
+The console logs show reminder start and completion timestamps.
+
+---
+
+## Scaling Analysis
+
+If MediSlot runs three backend instances behind a load balancer, the following problems may occur:
+
+1. **node-cache:** Each instance has its own memory cache, which can become inconsistent. Redis can replace the local cache to share cached data across instances.
+2. **EventEmitter:** Events are limited to the instance that emits them. A distributed message broker such as RabbitMQ or Redis Pub/Sub can be used for communication between instances.
+3. **Appointment Slot Conflicts:** Two instances may simultaneously check the same slot and both accept bookings. MongoDB atomic operations or a suitable unique database constraint should enforce booking uniqueness.
+
+Using shared services and stateless backend instances improves scalability and consistency.
+
+---
+
+## Environment Variables and Security
+
+Never commit actual `.env` files to GitHub.
+
+The backend `.env.example` should contain:
+
+```env
+PORT=5000
+MONGO_URI=your_mongodb_uri
+JWT_SECRET=your_jwt_secret
+```
+
+The frontend `.env` should contain:
+
+```env
+VITE_API_URL=http://localhost:5000/api/v1
+```
+
+Add the following to `.gitignore`:
+
+```gitignore
+node_modules/
+.env
+dist/
+```
+
+---
+
+## Testing
+
+The application APIs can be tested using Postman or Thunder Client.
+
+Important test cases:
+
+- Patient registration and login.
+- JWT authentication and protected routes.
+- Successful appointment booking.
+- Double-booking prevention (409 Conflict).
+- Appointment cancellation.
+- Doctor appointment status updates.
+- Doctor availability updates.
+- Cache HIT and MISS responses.
+- Asynchronous reminder execution.
+
+---
+
+## Conclusion
+
+MediSlot provides a complete clinic appointment management solution using modern web development technologies. It demonstrates reusable React components, protected routing, JWT authentication, REST API development, MongoDB schema validation, lazy loading, in-memory caching, and event-driven asynchronous processing.
+
+The system helps reduce appointment conflicts, improves appointment tracking, and provides a foundation for scalable clinic management.
+
+---
+
+**Project:** MediSlot – Clinic Appointment Booking System  
+**Subject:** ITUE301 – Advanced Web Development Frameworks  
+**Set:** B  
+**Institute:** CHARUSAT – CSPIT
+
