@@ -439,19 +439,21 @@ Use one cache-warming request or clear the cache by a doctor PATCH before each M
 
 | Request | Test 1 | Test 2 | Test 3 | Average |
 |---|---:|---:|---:|---:|
-| MISS (MongoDB) | Measure in Thunder Client | Measure in Thunder Client | Measure in Thunder Client | Fill after testing |
-| HIT (NodeCache) | Measure in Thunder Client | Measure in Thunder Client | Measure in Thunder Client | Fill after testing |
+| MISS (MongoDB) | 19 ms | 26 ms | 16 ms | 20.33 ms |
+| HIT (NodeCache) | 16 ms | 26 ms | 17 ms | 19.67 ms |
 
-Record Thunder Client's total millisecond timing from the Timing panel and replace the placeholders above. Cache HIT is expected to be lower because it avoids a MongoDB query.
+These timings were measured locally with HTTP requests. In this run, MISS averaged 20.33 ms and HIT averaged 19.67 ms; production results vary with network and MongoDB latency. Cache HIT avoids a database query.
+
+A verified booking returned HTTP 201 in 12 ms. The `[REMINDER] start` log appeared at 09:41:51.301Z, and `[REMINDER] done` appeared at 09:41:53.308Z, confirming the API response is not delayed by the 2-second reminder.
 
 ### 3. Event-Driven Background Processing
 
 A successful booking emits `appointment-booked` through the existing shared EventEmitter instance in `events/appointmentEvents.js`.
 
 - `listeners/reminderListener.js` registers exactly once.
-- The listener logs `[REMINDER] start <timestamp>` immediately.
+- The listener logs `[REMINDER] start` immediately.
 - A 2-second timer simulates SMS processing.
-- The listener logs `[REMINDER] done <timestamp>` after 2 seconds.
+- The listener logs `[REMINDER] done` after 2 seconds.
 - Listener errors are caught and logged, not thrown to Express.
 - The HTTP `201` response is sent immediately after the event is emitted; it does not await the timer.
 
