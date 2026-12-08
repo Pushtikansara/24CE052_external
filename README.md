@@ -295,15 +295,107 @@ This reduces the initial JavaScript bundle size by loading the doctor panel only
 
 ---
 
-## Task 3: Richardson Maturity Model
+## Task 3 Backend — Authoritative Setup and API Reference
 
-The MediSlot REST API follows **Level 2 of the Richardson Maturity Model**.
+### Backend Installation
 
-- Resources are identified using separate REST endpoints.
-- HTTP methods such as GET, POST, and PATCH represent different operations.
-- Appropriate HTTP status codes are returned for successful and unsuccessful requests.
+```bash
+cd backend
+npm install
+cp .env.example .env
+```
 
-Hypermedia controls (HATEOAS) are not implemented, so the API does not reach Level 3.
+Set `MONGO_URI` to a local MongoDB database or MongoDB Atlas connection and set `JWT_SECRET` to a long random value. Do not commit `.env`.
+
+### Start MongoDB and the Backend
+
+```bash
+cd backend
+npm run seed
+npm start
+```
+
+The server runs at `http://localhost:5000`. The seed command creates three doctor accounts with password `Doctor123` and three matching Doctor records. Two doctors are available and one is unavailable.
+
+From the repository root, the same backend can be started with:
+
+```bash
+npm run backend
+```
+
+### Authentication
+
+Send protected requests using:
+
+```http
+Authorization: Bearer <JWT_TOKEN>
+```
+
+JWTs contain user ID and role and expire after one hour. Passwords are hashed with bcrypt. Registration ignores any submitted role and always creates a `patient` account.
+
+### Complete API Reference
+
+Base URL: `http://localhost:5000/api/v1`
+
+| Method | Endpoint | Authorization | Request body / purpose |
+|---|---|---|---|
+| POST | `/auth/register` | Public | `{ "name": "Aarav Patel", "email": "patient@test.com", "password": "Patient123" }` |
+| POST | `/auth/login` | Public | `{ "email": "patient@test.com", "password": "Patient123" }` |
+| GET | `/doctors` | Bearer token | No body; returns `{ "doctors": [...] }` |
+| PATCH | `/doctors/:id` | Doctor token | `{ "isAvailable": false }` |
+| POST | `/appointments` | Patient token | `{ "doctorId": "<id>", "date": "2026-12-10", "timeSlot": "09:00 AM", "visitType": "video" }` |
+| GET | `/appointments/my` | Patient or doctor token | Patients receive their appointments; doctors receive appointments assigned to their profile |
+| PATCH | `/appointments/:id/cancel` | Patient token | No body; owner may cancel only a `Booked` appointment |
+| PATCH | `/appointments/:id/status` | Doctor token | `{ "status": "Checked-in" }` |
+
+Example success responses:
+
+```json
+{
+  "message": "Login successful",
+  "token": "<jwt>",
+  "user": { "name": "Aarav Patel", "email": "patient@test.com", "role": "patient" }
+}
+```
+
+```json
+{
+  "message": "Appointment booked successfully",
+  "appointmentNumber": "MS-20261208-A1B2C3",
+  "appointment": {}
+}
+```
+
+All frontend-compatible list responses use array data directly or the `doctors`/`appointments` properties. Appointment objects include `_id`, `appointmentNumber`, populated `doctorId`, `date`, `timeSlot`, `visitType`, `fee`, and `status`.
+
+### Thunder Client Test Plan
+
+1. Register a patient; expect `201`.
+2. Log in; expect `200` and copy `token`.
+3. GET `/doctors` with the patient token; expect `200`.
+4. POST a valid appointment; expect `201`.
+5. Repeat the identical appointment; expect `409`.
+6. Repeat a protected request with a fake token; expect `401`.
+7. Attempt to create an appointment using a doctor token; expect `403`.
+8. POST an appointment with a missing `doctorId` or an invalid visit type; expect `400`.
+9. Cancel the booked appointment with its owner patient token; expect `200`.
+10. Log in as a seeded doctor; update its doctor's availability with `PATCH /doctors/:id`; expect `200`.
+11. Create another appointment, then update it in sequence: `Checked-in` → `In-consultation` → `Completed`; expect `200` for each forward transition.
+12. Attempt to skip a status or move it backward; expect `409`.
+
+### Richardson Maturity Model
+
+The API is **Level 2**: resources have distinct URLs and operations use appropriate HTTP verbs and status codes. It does not implement HATEOAS links, so it does not reach Level 3.
+
+### Viva: Important Code
+
+- `models/User.js`, `models/Doctor.js`, and `models/Appointment.js` define schema validation, references, timestamps, indexes, and enum constraints.
+- `middleware/authGuard.js` verifies the bearer JWT and attaches `req.user`.
+- `middleware/authorize.js` implements role checks for patient and doctor routes.
+- `middleware/validateAppointment.js` validates required fields, date, and visit type before controller logic.
+- `controllers/authController.js` hashes passwords with bcrypt and signs JWTs with a one-hour expiry.
+- `controllers/appointmentController.js` prevents active duplicate slots, verifies doctor availability and slots, calculates video fees at 80%, generates unique IDs, and enforces ownership and forward status transitions.
+- `server.js` contains CORS, JSON parsing, request logging, 404 handling, and a safe global error handler that never exposes stack traces or password hashes.
 
 ---
 
