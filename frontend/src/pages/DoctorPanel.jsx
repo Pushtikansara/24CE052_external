@@ -1,30 +1,77 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { UserCheck, Activity, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
+import {
+  UserCheck,
+  Calendar,
+  Clock,
+  Video,
+  MapPin,
+  Hash,
+  User,
+  ArrowRight,
+  RefreshCw,
+  AlertCircle,
+  CheckCircle2,
+  ClipboardList,
+} from 'lucide-react';
 import apiClient from '../api/client';
 import { useAuth } from '../context/AuthContext';
 
-const APPOINTMENT_STATUSES = [
-  'Booked',
-  'Checked-in',
-  'In-consultation',
-  'Completed',
-  'Cancelled',
-];
+const NEXT_STATUS_MAP = {
+  Booked: 'Checked-in',
+  'Checked-in': 'In-consultation',
+  'In-consultation': 'Completed',
+};
+
+const STATUS_CLASS_MAP = {
+  Booked: 'status-booked',
+  'Checked-in': 'status-checked-in',
+  'In-consultation': 'status-in-consultation',
+  Completed: 'status-completed',
+  Cancelled: 'status-cancelled',
+};
+
+function formatDate(dateString) {
+  if (!dateString) return 'N/A';
+  const parsed = new Date(dateString);
+  if (Number.isNaN(parsed.getTime())) return dateString;
+  return parsed.toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function findLoggedInDoctor(doctors, user) {
+  if (!Array.isArray(doctors) || !user) return null;
+  const userId = user._id || user.id;
+  const userName = user.name?.trim().toLowerCase();
+
+  return (
+    doctors.find((doc) => {
+      const docUserId = doc.userId?._id || doc.userId;
+      if (userId && docUserId && String(docUserId) === String(userId)) {
+        return true;
+      }
+      if (userName && doc.name?.trim().toLowerCase() === userName) {
+        return true;
+      }
+      return false;
+    }) || null
+  );
+}
 
 export default function DoctorPanel() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
-  const [doctors, setDoctors] = useState([]);
+  const [doctorProfile, setDoctorProfile] = useState(null);
   const [appointments, setAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [actionMsg, setActionMsg] = useState('');
-
-  const [manualApptId, setManualApptId] = useState('');
-  const [manualStatus, setManualStatus] = useState('Checked-in');
-  const [updatingId, setUpdatingId] = useState(null);
+  const [togglingAvailability, setTogglingAvailability] = useState(false);
+  const [updatingApptId, setUpdatingApptId] = useState(null);
 
   const handleUnauthorized = useCallback(() => {
     logout();
@@ -35,93 +82,91 @@ export default function DoctorPanel() {
     setLoading(true);
     setError('');
     try {
-      const [doctorsRes, apptsRes] = await Promise.allSettled([
+      const [doctorsRes, apptsRes] = await Promise.all([
         apiClient.get('/doctors'),
         apiClient.get('/appointments/my'),
       ]);
 
-      if (
-        (doctorsRes.status === 'rejected' && doctorsRes.reason?.response?.status === 401) ||
-        (apptsRes.status === 'rejected' && apptsRes.reason?.response?.status === 401)
-      ) {
+      const docList = Array.isArray(doctorsRes.data)
+        ? doctorsRes.data
+        : doctorsRes.data?.doctors || doctorsRes.data?.data || [];
+      setDoctorProfile(findLoggedInDoctor(docList, user));
+
+      const apptList = Array.isArray(apptsRes.data)
+        ? apptsRes.data
+        : apptsRes.data?.appointments || apptsRes.data?.data || [];
+      setAppointments(apptList);
+    } catch (err) {
+      if (err.response?.status === 401) {
         handleUnauthorized();
         return;
       }
-
-      if (doctorsRes.status === 'fulfilled') {
-        const docList = Array.isArray(doctorsRes.value.data)
-          ? doctorsRes.value.data
-          : doctorsRes.value.data?.doctors || doctorsRes.value.data?.data || [];
-        setDoctors(docList);
-      }
-
-      if (apptsRes.status === 'fulfilled') {
-        const apptList = Array.isArray(apptsRes.value.data)
-          ? apptsRes.value.data
-          : apptsRes.value.data?.appointments || apptsRes.value.data?.data || [];
-        setAppointments(apptList);
-      }
-    } catch (err) {
-      setError(err.message || 'Failed to load doctor panel data.');
+      setError(err.response?.data?.message || 'Failed to load doctor panel data.');
     } finally {
       setLoading(false);
     }
-  }, [handleUnauthorized]);
+  }, [handleUnauthorized, user]);
 
   useEffect(() => {
     loadPanelData();
   }, [loadPanelData]);
 
-  const handleToggleAvailability = async (doctor) => {
-    const id = doctor._id || doctor.id;
-    const currentAvailable = doctor.isAvailable !== false && doctor.available !== false;
+  const handleToggleAvailability = async () => {
+    if (!doctorProfile?._id) return;
+    const currentAvailable =
+      doctorProfile.isAvailable !== false && doctorProfile.available !== false;
     const nextAvailable = !currentAvailable;
 
     setError('');
     setActionMsg('');
-    setUpdatingId(id);
+    setTogglingAvailability(true);
 
     try {
-      await apiClient.patch(`/doctors/${id}`, {
+      const response = await apiClient.patch(`/doctors/${doctorProfile._id}`, {
         isAvailable: nextAvailable,
         available: nextAvailable,
       });
 
-      setDoctors((prev) =>
-        prev.map((d) =>
-          (d._id || d.id) === id
-            ? { ...d, isAvailable: nextAvailable, available: nextAvailable }
-            : d
-        )
-      );
+      const updatedDoctor = response.data?.doctor || {
+        ...doctorProfile,
+        isAvailable: nextAvailable,
+        available: nextAvailable,
+      };
+      setDoctorProfile(updatedDoctor);
       setActionMsg(
-        `Updated ${doctor.name} availability to ${nextAvailable ? 'Available' : 'Unavailable'}.`
+        `Availability updated to ${nextAvailable ? 'Available' : 'Unavailable'}.`
       );
     } catch (err) {
       if (err.response?.status === 401) {
         handleUnauthorized();
         return;
       }
-      setError(err.response?.data?.message || 'Failed to update doctor availability.');
+      setError(err.response?.data?.message || 'Failed to update availability.');
     } finally {
-      setUpdatingId(null);
+      setTogglingAvailability(false);
     }
   };
 
-  const handleStatusUpdate = async (appointmentId, nextStatus) => {
+  const handleNextStatus = async (appointmentMongoId, nextStatus) => {
     setError('');
     setActionMsg('');
-    setUpdatingId(appointmentId);
+    setUpdatingApptId(appointmentMongoId);
 
     try {
-      await apiClient.patch(`/appointments/${appointmentId}/status`, { status: nextStatus });
+      const response = await apiClient.patch(
+        `/appointments/${appointmentMongoId}/status`,
+        { status: nextStatus }
+      );
+      const updated = response.data?.appointment;
 
       setAppointments((prev) =>
         prev.map((appt) =>
-          (appt._id || appt.id) === appointmentId ? { ...appt, status: nextStatus } : appt
+          appt._id === appointmentMongoId
+            ? { ...appt, status: updated?.status || nextStatus }
+            : appt
         )
       );
-      setActionMsg(`Appointment ${appointmentId} updated to "${nextStatus}".`);
+      setActionMsg(`Appointment status updated to "${nextStatus}".`);
     } catch (err) {
       if (err.response?.status === 401) {
         handleUnauthorized();
@@ -129,16 +174,12 @@ export default function DoctorPanel() {
       }
       setError(err.response?.data?.message || 'Failed to update appointment status.');
     } finally {
-      setUpdatingId(null);
+      setUpdatingApptId(null);
     }
   };
 
-  const handleManualStatusSubmit = async (e) => {
-    e.preventDefault();
-    if (!manualApptId.trim()) return;
-    await handleStatusUpdate(manualApptId.trim(), manualStatus);
-    setManualApptId('');
-  };
+  const isDoctorAvailable =
+    doctorProfile?.isAvailable !== false && doctorProfile?.available !== false;
 
   return (
     <main className="page-container">
@@ -146,7 +187,7 @@ export default function DoctorPanel() {
         <div>
           <h1 className="page-title">Doctor Panel</h1>
           <p className="page-subtitle">
-            Welcome, {user?.name || 'Doctor'}. Manage availability and patient visit statuses.
+            Manage your consultation availability and advance assigned patient visits.
           </p>
         </div>
 
@@ -170,122 +211,176 @@ export default function DoctorPanel() {
         </div>
       )}
 
-      <div className="doctor-panel-grid">
-        <section className="clinical-card" aria-labelledby="availability-heading">
-          <h2 id="availability-heading" className="section-heading">
-            <UserCheck size={20} aria-hidden="true" />
-            <span>Doctor Availability</span>
-          </h2>
+      <section className="clinical-card doctor-profile-card" aria-labelledby="profile-heading">
+        <div className="doctor-profile-header">
+          <div>
+            <h2 id="profile-heading" className="section-heading">
+              <UserCheck size={20} aria-hidden="true" />
+              <span>My Profile &amp; Availability</span>
+            </h2>
 
-          {loading ? (
-            <p className="empty-hint">Loading doctors...</p>
-          ) : doctors.length === 0 ? (
-            <p className="empty-hint">No doctors found.</p>
-          ) : (
-            <ul className="doctor-list">
-              {doctors.map((doc) => {
-                const id = doc._id || doc.id;
-                const isAvailable = doc.isAvailable !== false && doc.available !== false;
-                return (
-                  <li key={id} className="doctor-row">
-                    <div>
-                      <p className="card-title">{doc.name}</p>
-                      <p className="small-label">
-                        {doc.specialization} · ₹{doc.consultationFee ?? doc.fee ?? 0}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className={`btn-toggle ${isAvailable ? 'is-available' : 'is-unavailable'}`}
-                      disabled={updatingId === id}
-                      onClick={() => handleToggleAvailability(doc)}
-                    >
-                      {updatingId === id
-                        ? 'Updating...'
-                        : isAvailable
-                          ? 'Available'
-                          : 'Unavailable'}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
+            {loading ? (
+              <p className="empty-hint">Loading your doctor profile...</p>
+            ) : doctorProfile ? (
+              <div className="doctor-profile-details">
+                <p className="card-title">{doctorProfile.name}</p>
+                <p className="page-subtitle">
+                  {doctorProfile.specialization} · Consultation Fee: ₹
+                  {doctorProfile.consultationFee ?? 0}
+                </p>
+              </div>
+            ) : (
+              <p className="empty-hint">
+                No linked doctor profile found for {user?.name || 'this account'}.
+              </p>
+            )}
+          </div>
 
-        <section className="clinical-card" aria-labelledby="status-update-heading">
-          <h2 id="status-update-heading" className="section-heading">
-            <Activity size={20} aria-hidden="true" />
-            <span>Update Appointment Status</span>
-          </h2>
-
-          <form onSubmit={handleManualStatusSubmit} className="clinical-form compact-form">
-            <div className="form-group">
-              <label htmlFor="manual-appt-id">Appointment ID or Number</label>
-              <input
-                id="manual-appt-id"
-                type="text"
-                required
-                value={manualApptId}
-                onChange={(e) => setManualApptId(e.target.value)}
-                placeholder="Paste appointment ID or number (e.g. MS-...)"
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor="manual-status-select">New Status</label>
-              <select
-                id="manual-status-select"
-                value={manualStatus}
-                onChange={(e) => setManualStatus(e.target.value)}
+          {doctorProfile && (
+            <div className="availability-action">
+              <span className="small-label">Current Status</span>
+              <button
+                type="button"
+                className={`btn-toggle ${isDoctorAvailable ? 'is-available' : 'is-unavailable'}`}
+                disabled={togglingAvailability}
+                onClick={handleToggleAvailability}
               >
-                {APPOINTMENT_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button type="submit" className="btn-primary" disabled={Boolean(updatingId)}>
-              Update Status
-            </button>
-          </form>
-
-          {appointments.length > 0 && (
-            <div className="panel-appointments">
-              <h3 className="card-title">Recent Appointments</h3>
-              <ul className="doctor-list">
-                {appointments.map((appt) => {
-                  const id = appt._id || appt.id;
-                  return (
-                    <li key={id} className="doctor-row">
-                      <div>
-                        <p className="card-title mono-text">{appt.appointmentNumber || id}</p>
-                        <p className="small-label">
-                          {appt.timeSlot} · {appt.visitType} · Current: {appt.status}
-                        </p>
-                      </div>
-                      <select
-                        aria-label={`Update status for appointment ${appt.appointmentNumber || id}`}
-                        value={appt.status}
-                        disabled={updatingId === id}
-                        onChange={(e) => handleStatusUpdate(id, e.target.value)}
-                      >
-                        {APPOINTMENT_STATUSES.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
-                    </li>
-                  );
-                })}
-              </ul>
+                {togglingAvailability
+                  ? 'Updating...'
+                  : isDoctorAvailable
+                    ? 'Available'
+                    : 'Unavailable'}
+              </button>
             </div>
           )}
-        </section>
-      </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="assigned-appointments-heading" className="assigned-section">
+        <h2 id="assigned-appointments-heading" className="section-heading">
+          <ClipboardList size={20} aria-hidden="true" />
+          <span>Assigned Appointments ({appointments.length})</span>
+        </h2>
+
+        {loading ? (
+          <div className="loading-state" role="status" aria-live="polite">
+            <div className="spinner" aria-hidden="true" />
+            <p>Loading assigned appointments...</p>
+          </div>
+        ) : appointments.length === 0 ? (
+          <div className="empty-state clinical-card">
+            <ClipboardList size={36} className="empty-icon" aria-hidden="true" />
+            <h3 className="card-title">No assigned appointments</h3>
+            <p className="page-subtitle">
+              Appointments booked with you will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="appointments-grid">
+            {appointments.map((appt) => {
+              const apptId = appt._id;
+              const apptNumber = appt.appointmentNumber || appt.appointmentNo || apptId;
+              const patientName = appt.patientId?.name || appt.patient?.name || 'Patient';
+              const patientEmail = appt.patientId?.email || appt.patient?.email || '';
+              const isVideo = appt.visitType?.toLowerCase() === 'video';
+              const nextStatus = NEXT_STATUS_MAP[appt.status];
+              const isFinalized = appt.status === 'Completed' || appt.status === 'Cancelled';
+              const isUpdating = updatingApptId === apptId;
+
+              return (
+                <article key={apptId} className="appointment-card">
+                  <div className="appointment-card-header">
+                    <div className="appointment-doc-info">
+                      <div className="doc-avatar" aria-hidden="true">
+                        <User size={18} />
+                      </div>
+                      <div>
+                        <h3 className="card-title">{patientName}</h3>
+                        {patientEmail && <p className="doc-specialization">{patientEmail}</p>}
+                      </div>
+                    </div>
+
+                    <div className="badge-group">
+                      {isVideo && (
+                        <span className="video-tag">
+                          <Video size={12} aria-hidden="true" />
+                          VIDEO
+                        </span>
+                      )}
+                      <span
+                        className={`status-badge ${STATUS_CLASS_MAP[appt.status] || 'status-booked'}`}
+                      >
+                        {appt.status}
+                      </span>
+                    </div>
+                  </div>
+
+                  <dl className="appointment-meta">
+                    <div className="meta-item">
+                      <dt>
+                        <Hash size={14} aria-hidden="true" />
+                        <span>Appt No.</span>
+                      </dt>
+                      <dd className="mono-text">{apptNumber}</dd>
+                    </div>
+
+                    <div className="meta-item">
+                      <dt>
+                        <Calendar size={14} aria-hidden="true" />
+                        <span>Date</span>
+                      </dt>
+                      <dd>{formatDate(appt.date)}</dd>
+                    </div>
+
+                    <div className="meta-item">
+                      <dt>
+                        <Clock size={14} aria-hidden="true" />
+                        <span>Time Slot</span>
+                      </dt>
+                      <dd>{appt.timeSlot || 'N/A'}</dd>
+                    </div>
+
+                    <div className="meta-item">
+                      <dt>
+                        {isVideo ? (
+                          <Video size={14} aria-hidden="true" />
+                        ) : (
+                          <MapPin size={14} aria-hidden="true" />
+                        )}
+                        <span>Visit Type</span>
+                      </dt>
+                      <dd>{isVideo ? 'Video Consultation' : 'In-person Visit'}</dd>
+                    </div>
+                  </dl>
+
+                  <div className="appointment-card-footer">
+                    <div className="fee-display">
+                      <span className="small-label">Consultation Fee</span>
+                      <strong className="fee-amount">₹{appt.fee ?? 0}</strong>
+                    </div>
+
+                    {isFinalized || !nextStatus ? (
+                      <button type="button" className="btn-secondary" disabled>
+                        {appt.status === 'Cancelled' ? 'Cancelled' : 'Completed'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-primary btn-next-status"
+                        disabled={isUpdating}
+                        onClick={() => handleNextStatus(apptId, nextStatus)}
+                      >
+                        <span>{isUpdating ? 'Updating...' : `Next: ${nextStatus}`}</span>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
     </main>
   );
 }
